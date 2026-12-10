@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<title>Мопс-Диггер: ББ, Руфинг и Хабар</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body { background: #111; color: #eee; font-family: 'Courier New', monospace; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; overflow: hidden; }
+  #game-wrap { position: relative; width: 960px; height: 600px; border: 3px solid #444; background: #1b1d1e; box-shadow: 0 0 30px #000; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #ui-overlay { position: absolute; top: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; pointer-events: none; font-size: 14px; text-shadow: 1px 1px 2px #000; }
+  .hud-box { background: rgba(0,0,0,0.7); padding: 6px 12px; border: 1px solid #555; border-radius: 4px; }
+  #msg-log { position: absolute; bottom: 12px; left: 12px; right: 12px; background: rgba(0,0,0,0.8); border: 1px solid #555; padding: 8px 12px; font-size: 14px; color: #9f9; pointer-events: none; }
+  #modal { position: absolute; inset: 0; background: rgba(0,0,0,0.88); display: none; flex-direction: column; align-items: center; justify-content: center; padding: 20px; text-align: center; }
+  #modal h2 { color: #ffcc00; margin-bottom: 12px; }
+  #modal p { margin-bottom: 16px; max-width: 600px; line-height: 1.4; }
+  .btn { background: #2b5c2b; color: #fff; border: 1px solid #5c5; padding: 8px 16px; margin: 5px; cursor: pointer; font-family: inherit; font-size: 14px; }
+  .btn:hover { background: #3b7c3b; }
+  .btn-red { background: #6b2222; border-color: #d55; }
+  .btn-red:hover { background: #8b2e2e; }
+  #graffiti-bar { position: absolute; top: 55px; left: 12px; background: rgba(0,0,0,0.85); padding: 8px; border: 1px solid #666; display: none; gap: 6px; align-items: center; }
+  .color-dot { width: 22px; height: 22px; border-radius: 50%; cursor: pointer; border: 2px solid #fff; }
+</style>
+</head>
+<body>
+
+<div id="game-wrap">
+  <canvas id="canvas" width="960" height="600"></canvas>
+  <div id="ui-overlay">
+    <div class="hud-box" id="hud-left">Локация: Квартира (9 этаж) | Время: День</div>
+    <div class="hud-box" id="hud-right">Копилка: 300₽ | Розыск: 0⭐ | Инвентарь: пусто</div>
+  </div>
+  <div id="graffiti-bar">
+    <span>Баллончик:</span>
+    <div class="color-dot" style="background:#ff3333" onclick="setPaint('#ff3333')"></div>
+    <div class="color-dot" style="background:#33ff55" onclick="setPaint('#33ff55')"></div>
+    <div class="color-dot" style="background:#33ccff" onclick="setPaint('#33ccff')"></div>
+    <div class="color-dot" style="background:#ffcc00" onclick="setPaint('#ffcc00')"></div>
+    <div class="color-dot" style="background:#ffffff" onclick="setPaint('#ffffff')"></div>
+    <button class="btn" onclick="takePhoto()">📸 Сфоткать [F]</button>
+    <button class="btn btn-red" onclick="toggleGraffiti()">Убрать баллон</button>
+  </div>
+  <div id="msg-log">Управление: A/D или Стрелки — идти, E — действие, G — граффити, F — фото, N — сменить день/ночь.</div>
+  <div id="modal"></div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const modal = document.getElementById('modal');
+const msgLog = document.getElementById('msg-log');
+
+// Состояние игры
+const state = {
+  scene: 'flat', // flat, intercom, street, shop, bunker, roof_select, roof_lock, roof, chase
+  isNight: false,
+  money: 300,
+  wanted: 0, // 0..3
+  pug: { x: 150, y: 450, vx: 0, dir: 1, hp: 100 },
+  inv: [], // текущий хабар в рюкзаке
+  collection: [], // хабар на полке дома
+  photos: [], // сделанные фото
+  food: { soda: false, snacks: false },
+  streetSector: 0, // 0: Двор дома, 1: Проспект, 2: У Пятёрочки, 3: Промзона (ББ), 4: Квартал 6 домов
+  selectedHouse: 1,
+  roofLockedBehind: false,
+  graffitiMode: false,
+  paintColor: '#ff3333',
+  graffitiStrokes: {}, // ключ: scene+sector -> массив линий
+  isDrawing: false,
+  // Объекты ББ
+  bunkerCrates: [],
+  guard: { x: 750, dir: -1, alert: false, turnTimer: 0 },
+  // Взлом решётки
+  lockProgress: 0,
+  // Код домофона
+  intercomInput: ''
+};
+
+const LOOT_TYPES = [
+  { id: 'gp5', name: 'Противогаз ГП-5', price: 450, color: '#8a9a86' },
+  { id: 'gp7', name: 'Противогаз ГП-7', price: 800, color: '#2e332d' },
+  { id: 'ai2', name: 'Аптечка АИ-2', price: 300, color: '#ff6600' },
+  { id: 'dp5', name: 'Дозиметр ДП-5В', price: 1100, color: '#556b2f' },
+  { id: 'ozk', name: 'Плащ ОЗК', price: 600, color: '#4f5d4e' },
+  { id: 'sign', name: 'Табличка «Убежище»', price: 500, color: '#2255aa' }
+];
+
+function log(text) {
+  msgLog.textContent = text;
+}
+
+function updateHUD() {
+  const locNames = {
+    flat: 'Квартира (9 этаж)',
+    intercom: 'Подъезд / Домофон',
+    street: `Улица (Сектор ${state.streetSector + 1}/5)`,
+    shop: 'Магазин «Пятёрочка»',
+    bunker: 'Бомбоубежище (ББ-42)',
+    roof_select: 'Выбор дома для руфинга',
+    roof_lock: `Чердак Дома №${state.selectedHouse}`,
+    roof: `Крыша Дома №${state.selectedHouse}`,
+    chase: 'ПОГОНЯ! БЕГИ К ДОМУ!'
+  };
+  const timeStr = state.isNight ? 'Ночь 🌙' : 'День ☀️';
+  const stars = state.wanted > 0 ? '⭐'.repeat(state.wanted) : 'Нет';
+  const invStr = state.inv.length ? state.inv.map(i => i.name).join(', ') : 'пусто';
+  document.getElementById('hud-left').textContent = `Локация: ${locNames[state.scene]} | ${timeStr}`;
+  document.getElementById('hud-right').textContent = `Копилка: ${state.money}₽ | Розыск: ${stars} | Рюкзак: ${invStr}`;
+}
+
+// Управление клавиатурой
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (modal.style.display === 'flex') return;
+
+  if (e.code === 'KeyE') interact();
+  if (e.code === 'KeyG') toggleGraffiti();
+  if (e.code === 'KeyF') takePhoto();
+  if (e.code === 'KeyN') {
+    state.isNight = !state.isNight;
+    log(state.isNight ? 'Наступила ночь. Осторожнее с патрулями полиции!' : 'Наступил день.');
+    updateHUD();
+  }
+});
+window.addEventListener('keyup', e => keys[e.code] = false);
+
+// Рисование граффити мышью
+canvas.addEventListener('mousedown', e => {
+  if (!state.graffitiMode) return;
+  if (state.scene !== 'street' && state.scene !== 'roof' && state.scene !== 'intercom') {
+    log('Здесь рисовать нельзя! Иди в подъезд, к гаражам или на крышу.');
+    return;
+  }
+  state.isDrawing = true;
+  const key = state.scene + '_' + state.streetSector + '_' + state.selectedHouse;
+  if (!state.graffitiStrokes[key]) state.graffitiStrokes[key] = [];
+  const rect = canvas.getBoundingClientRect();
+  state.graffitiStrokes[key].push({
+    color: state.paintColor,
+    points: [{ x: e.clientX - rect.left, y: e.clientY - rect.top }]
+  });
+});
+
+canvas.addEventListener('mousemove', e => {
+  if (!state.isDrawing || !state.graffitiMode) return;
+  const key = state.scene + '_' + state.streetSector + '_' + state.selectedHouse;
+  const rect = canvas.getBoundingClientRect();
+  const strokes = state.graffitiStrokes[key];
+  strokes[strokes.length - 1].points.push({ x: e.clientX - rect.left, y: e.clientY - rect.top });
+
+  // Шанс запала бабками при рисовании во дворе/подъезде
+  if ((state.scene === 'street' || state.scene === 'intercom') && Math.random() < 0.006) {
+    state.isDrawing = false;
+    toggleGraffiti(false);
+    const phrases = [
+      '«Ах ты вандал мохнатый! Всю стену измазал!»',
+      '«Щас я милицию вызову, хулиган!»',
+      '«Убирайся отсюда, паразит!»'
+    ];
+    const phrase = phrases[Math.floor(Math.random() * phrases.length)];
+    state.wanted = Math.min(3, state.wanted + 1);
+    updateHUD();
+    showModal('Бабка спалила за граффити!', `${phrase}<br><br>Бабка огрела тебя клюкой и подняла шум! Беги домой!`, [
+      { text: 'Бежать!', action: () => { closeModal(); if (state.scene === 'intercom') enterFlat(); } }
+    ]);
+  }
+});
+
+window.addEventListener('mouseup', () => state.isDrawing = false);
+
+function setPaint(c) { state.paintColor = c; }
+function toggleGraffiti(force) {
+  state.graffitiMode = force !== undefined ? force : !state.graffitiMode;
+  document.getElementById('graffiti-bar').style.display = state.graffitiMode ? 'flex' : 'none';
+  log(state.graffitiMode ? 'Режим граффити: зажми ЛКМ и рисуй на стене!' : 'Баллончик убран в рюкзак.');
+}
+
+function takePhoto() {
+  const title = state.scene === 'roof' ? `Панорама с крыши Дома №${state.selectedHouse}` : `Снимок в локации: ${state.scene}`;
+  state.photos.push({ title, time: state.isNight ? 'Ночь' : 'День', id: Date.now() });
+  log(`📸 Сделано фото: «${title}»! Посмотреть можно на компьютере дома.`);
+}
+
+// Взаимодействия [E]
+function interact() {
+  const px = state.pug.x;
+
+  if (state.scene === 'flat') {
+    if (px < 260) {
+      // Компьютер (Авито и Галерея)
+      openComputer();
+    } else if (px >= 260 && px < 520) {
+      // Полка с хабаром
+      const list = state.collection.length ? state.collection.map(i => `• ${i.name}`).join('<br>') : 'Пока пусто. Сгоняй в ББ!';
+      showModal('Коллекционная полка мопса', `Твои трофеи:<br><br>${list}`, [{ text: 'Закрыть', action: closeModal }]);
+    } else if (px >= 520 && px < 720) {
+      // Телевизор
+      showModal('Телевизор', 'По новостям передают: «В районе участились случаи проникновения в бомбоубежища и на крыши многоэтажек. Полиция усилила ночное патрулирование».', [{ text: 'Выключить', action: closeModal }]);
+    } else {
+      // Выход в подъезд
+      state.scene = 'intercom';
+      state.pug.x = 200;
+      log('Ты спустился на лифте на 1 этаж. Иди направо, чтобы выйти на улицу, или набери код квартиры.');
+      updateHUD();
+    }
+  } else if (state.scene === 'intercom') {
+    if (px < 350) {
+      // Ввод кода квартиры для возврата домой
+      openIntercom();
+    } else {
+      // Выход на улицу
+      state.scene = 'street';
+      state.streetSector = 0;
+      state.pug.x = 120;
+      log('Ты вышел во двор. Иди направо через улицы к «Пятёрочке», ББ или 6 домам.');
+      updateHUD();
+    }
+  } else if (state.scene === 'street') {
+Используйте код с осторожностью.
+if (state.streetSector === 0 && px < 180) {
+state.scene = 'intercom';
+state.pug.x = 600;
+log('Ты зашёл в подъезд. Подойди к лифту и набери код квартиры (42).');
+updateHUD();
+} else if (state.streetSector === 2 && px > 380 && px < 580) {
+// Вход в Пятёрочку
+state.scene = 'shop';
+state.pug.x = 100;
+log('Ты в «Пятёрочке»! Прокрадись мимо кассы в середину зала за газявой и хрумкой.');
+updateHUD();
+} else if (state.streetSector === 3 && px > 450 && px < 650) {
+// Залаз в ББ
+enterBunker();
+} else if (state.streetSector === 4 && px > 400 && px < 650) {
+// Выбор из 6 домов
+openHouseSelect();
+}
+} else if (state.scene === 'shop') {
+if (px > 480 && px < 680 && (!state.food.soda || !state.food.snacks)) {
+state.food.soda = true;
+state.food.snacks = true;
+log('Ты стащил газяву и хрумку! Скорее беги к выходу слева, пока кассир не заметил!');
+} else if (px < 120) {
+state.scene = 'street';
+state.streetSector = 2;
+state.pug.x = 480;
+log('Ты выскочил из «Пятёрочки» с провизией!');
+updateHUD();
+}
+} else if (state.scene === 'bunker') {
+// Лутинг ящиков
+let opened = false;
+state.bunkerCrates.forEach(c => {
+if (!c.opened && Math.abs(px - c.x) < 60) {
+c.opened = true;
+opened = true;
+state.inv.push(c.loot);
+log(Вскрыт ящик! Найден хабар: ${c.loot.name}!);
+updateHUD();
+// Шанс, что охранник обернётся при шуме
+if (Math.random() < 0.45) {
+state.guard.dir = state.pug.x < state.guard.x ? -1 : 1;
+state.guard.alert = true;
+log('⚠️ Охранник услышал скрип ящика, обернулся и заметил тебя! БЕГИ К ВЫХОДУ СЛЕВА!');
+}
+}
+});
+if (!opened && px < 120) {
+// Выход из ББ
+const wasChased = state.guard.alert;
+state.scene = 'street';
+state.streetSector = 3;
+state.pug.x = 520;
+if (wasChased) {
+state.wanted = Math.min(3, state.wanted + 1);
+log('Ты вылез из ББ! Охранник вызвал ЧОП — беги домой (влево до конца)! Розыск повышен!');
+} else {
+log('Ты тихо выбрался из бомбоубежища с хабаром!');
+}
+updateHUD();
+}
+} else if (state.scene === 'roof') {
+if (px < 150) {
+if (state.roofLockedBehind) {
+showModal('Выход с крыши закрыт!', 'Пока ты фоткал виды, чердачную решётку заперли снаружи! Придётся спускаться по пожарной лестнице с края крыши (иди вправо до конца).', [{ text: 'Понял', action: closeModal }]);
+} else {
+state.scene = 'street';
+state.streetSector = 4;
+state.pug.x = 500;
+log('Ты благополучно спустился с крыши во двор.');
+updateHUD();
+}
+} else if (px > 820 && state.roofLockedBehind) {
+state.roofLockedBehind = false;
+state.scene = 'street';
+state.streetSector = 4;
+state.pug.x = 500;
+log('Ты спустился по пожарной лестнице на землю!');
+updateHUD();
+}
+}
+}
+function enterBunker() {
+state.scene = 'bunker';
+state.pug.x = 120;
+state.guard = { x: 780, dir: 1, alert: false, turnTimer: 0 };
+state.bunkerCrates = [];
+for (let i = 0; i < 4; i++) {
+const loot = LOOT_TYPES[Math.floor(Math.random() * LOOT_TYPES.length)];
+state.bunkerCrates.push({ x: 260 + i * 140, opened: false, loot });
+}
+log('Ты внутри ББ-42! Вскрой ящики [E], но следи за охранником справа — он может обернуться!');
+updateHUD();
+}
+function openComputer() {
+const sellBtns = state.collection.map((item, idx) => ({
+text: Продать ${item.name} (+${item.price}₽),
+action: () => {
+state.money += item.price;
+state.collection.splice(idx, 1);
+updateHUD();
+openComputer();
+}
+}));
+const photoText = state.photos.length
+? state.photos.map(p => 📷 ${p.title} (${p.time})).join('
+')
+: 'Снимков пока нет.';
+showModal('Компьютер Мопса (Авито и Галерея)',
+<b>Галерея снимков:</b><br>${photoText}<br><br><b>Продажа хабара на Авито:</b>,
+[...sellBtns, { text: 'Выйти из-за компа', action: closeModal }]
+);
+}
+function openIntercom() {
+showModal('Домофон подъезда', 'Введи код своей квартиры (подсказка: 42), чтобы подняться домой на 9 этаж:', [
+{ text: 'Ввести 42 (Войти домой)', action: () => { closeModal(); enterFlat(); } },
+{ text: 'Отойти', action: closeModal }
+]);
+}
+function enterFlat() {
+state.scene = 'flat';
+state.pug.x = 760;
+state.wanted = 0;
+if (state.inv.length > 0) {
+state.collection.push(...state.inv);
+log(Ты дома! Весь собранный хабар (${state.inv.length} шт.) выставлен на полку! Розыск сброшен.);
+state.inv = [];
+} else {
+log('Ты вернулся в квартиру на 9 этаж.');
+}
+updateHUD();
+}
+function openHouseSelect() {
+const btns = [1, 2, 3, 4, 5, 6].map(num => ({
+text: Дом №${num} (${num * 3 + 6} эт.),
+action: () => {
+state.selectedHouse = num;
+state.lockProgress = 0;
+state.scene = 'roof_lock';
+closeModal();
+log(Ты на чердаке Дома №${num}. Зажимай ПРОБЕЛ, чтобы спилить дужку замка решётки!);
+updateHUD();
+}
+}));
+showModal('Выбор дома для руфинга', 'Выбери одну из 6 многоэтажек района, чтобы взломать выход на крышу:', [
+...btns,
+{ text: 'Отмена', action: closeModal }
+]);
+}
+function showModal(title, html, buttons) {
+modal.innerHTML = <h2>${title}</h2><p>${html}</p><div></div>;
+const btnWrap = modal.querySelector('div');
+buttons.forEach(b => {
+const el = document.createElement('button');
+el.className = 'btn';
+el.textContent = b.text;
+el.onclick = b.action;
+btnWrap.appendChild(el);
+});
+modal.style.display = 'flex';
+}
+function closeModal() {
+modal.style.display = 'none';
+}
+// Главный игровой цикл
+function update() {
+if (modal.style.display === 'flex') return;
+// Взлом решётки на чердаке
+if (state.scene === 'roof_lock') {
+if (keys['Space']) {
+state.lockProgress += 0.7;
+if (state.lockProgress >= 100) {
+state.scene = 'roof';
+state.pug.x = 180;
+state.roofLockedBehind = Math.random() < 0.4; // 40% шанс, что выход закроют
+log('Решётка вскрыта! Ты на крыше! Нажми [F] для фото и [G] для граффити.');
+updateHUD();
+}
+}
+return;
+}
+// Движение мопса
+const speed = 4.2;
+if (keys['KeyA'] || keys['ArrowLeft']) {
+state.pug.x -= speed;
+state.pug.dir = -1;
+}
+if (keys['KeyD'] || keys['ArrowRight']) {
+state.pug.x += speed;
+state.pug.dir = 1;
+}
+// Переходы между секторами улицы
+if (state.scene === 'street') {
+if (state.pug.x > 930) {
+if (state.streetSector < 4) {
+state.streetSector++;
+state.pug.x = 40;
+checkStreetEvents();
+updateHUD();
+} else {
+state.pug.x = 930;
+}
+} else if (state.pug.x < 30) {
+if (state.streetSector > 0) {
+state.streetSector--;
+state.pug.x = 920;
+checkStreetEvents();
+updateHUD();
+} else {
+state.pug.x = 30;
+}
+}
+} else {
+state.pug.x = Math.max(40, Math.min(920, state.pug.x));
+}
+// Логика охранника в ББ
+if (state.scene === 'bunker') {
+if (!state.guard.alert) {
+state.guard.turnTimer++;
+if (state.guard.turnTimer > 160) {
+state.guard.dir *= -1;
+state.guard.turnTimer = 0;
+}
+// Проверка видимости мопса
+const seesPug = (state.guard.dir === -1 && state.pug.x < state.guard.x && state.guard.x - state.pug.x < 360);
+if (seesPug) {
+state.guard.alert = true;
+log('⚠️ Охранник обернулся и заметил тебя! Беги к выходу слева [E]!');
+}
+} else {
+// Погоня в ББ
+state.guard.x += (state.pug.x < state.guard.x ? -3.6 : 3.6);
+if (Math.abs(state.guard.x - state.pug.x) < 35) {
+state.inv = [];
+state.scene = 'street';
+state.streetSector = 3;
+state.pug.x = 500;
+showModal('Пойман охраной!', 'Охранник догнал тебя у выхода из ББ и отобрал весь хабар!', [{ text: 'Убежать', action: closeModal }]);
+updateHUD();
+}
+}
+}
+}
+function checkStreetEvents() {
+// Маленький шанс встретить хулигана
+if (Math.random() < 0.12) {
+showModal('Нападение хулигана!', 'Из подворотни выскочил хулиган с криком: «Иди сюда!»', [
+{
+text: 'Отбиться (сила мопса)',
+action: () => {
+closeModal();
+log('Ты дал отпор хулигану и пошёл дальше!');
+}
+},
+{
+text: 'Убежать назад',
+action: () => {
+state.streetSector = Math.max(0, state.streetSector - 1);
+updateHUD();
+closeModal();
+log('Ты успешно оторвался от хулигана.');
+}
+}
+]);
+return;
+}
+// Ночной патруль полиции
+if (state.isNight && Math.random() < 0.18) {
+showModal('Ночной патруль полиции!', 'Полицейский остановил тебя: «Что это мы тут ночью делаем, гражданин мопс?»', [
+{
+text: 'Показать газяву и хрумку (Отпустили)',
+action: () => {
+closeModal();
+log('Полиция проверила рюкзак и отпустила тебя.');
+}
+},
+{
+text: 'Рвануть во дворы (+1 розыск)',
+action: () => {
+state.wanted = Math.min(3, state.wanted + 1);
+updateHUD();
+closeModal();
+log('Ты скрылся во дворах, но полиция объявила тебя в розыск!');
+}
+}
+]);
+}
+}
+// Векторная отрисовка
+function draw() {
+ctx.clearRect(0, 0, canvas.width, canvas.height);
+// Фон в зависимости от сцены
+if (state.scene === 'flat') {
+ctx.fillStyle = '#2d2620';
+ctx.fillRect(0, 0, 960, 500);
+ctx.fillStyle = '#4a3b2c';
+ctx.fillRect(0, 500, 960, 100);
+// Компьютер, полка, ТВ, дверь
+drawProp(150, 380, 120, 120, '#3a4a5a', 'КОМП [E]');
+drawProp(350, 260, 180, 90, '#6b4c35', ПОЛКА (${state.collection.length}));
+drawProp(580, 360, 110, 140, '#222', 'ТВ [E]');
+drawProp(790, 300, 100, 200, '#5c3a21', 'ВЫХОД [E]');
+} else if (state.scene === 'intercom') {
+ctx.fillStyle = '#26332a';
+ctx.fillRect(0, 0, 960, 500);
+ctx.fillStyle = '#333';
+ctx.fillRect(0, 500, 960, 100);
+drawProp(180, 300, 120, 200, '#444', 'ЛИФТ / КОД [E]');
+drawProp(720, 300, 120, 200, '#3b4d3b', 'НА УЛИЦУ [E]');
+} else if (state.scene === 'street') {
+ctx.fillStyle = state.isNight ? '#0b1021' : '#5c8ab8';
+ctx.fillRect(0, 0, 960, 500);
+ctx.fillStyle = '#2b2b2b';
+ctx.fillRect(0, 500, 960, 100);
+// Здания сектора
+if (state.streetSector === 0) drawProp(80, 250, 160, 250, '#4a4e54', 'ПОДЪЕЗД [E]');
+if (state.streetSector === 1) drawProp(300, 320, 320, 180, '#555', 'ГАРАЖИ (Граффити [G])');
+if (state.streetSector === 2) drawProp(380, 260, 220, 240, '#2e7d32', 'ПЯТЁРОЧКА [E]');
+if (state.streetSector === 3) drawProp(460, 410, 160, 90, '#3e4a3d', 'ВШ / ЗАЛАЗ ББ [E]');
+if (state.streetSector === 4) drawProp(380, 200, 260, 300, '#454b54', '6 ДОМОВ (Руфинг [E])');
+} else if (state.scene === 'shop') {
+ctx.fillStyle = '#d9dedb';
+ctx.fillRect(0, 0, 960, 500);
+ctx.fillStyle = '#888';
+ctx.fillRect(0, 500, 960, 100);
+drawProp(50, 320, 90, 180, '#2e7d32', 'ВЫХОД [E]');
+drawProp(240, 390, 120, 110, '#c62828', 'КАССА');
+drawProp(500, 330, 180, 170, '#ff8f00', state.food.soda ? 'ПУСТО' : 'ГАЗЯВА И ХРУМКА [E]');
+} else if (state.scene === 'bunker') {
+ctx.fillStyle = '#1c241e';
+ctx.fillRect(0, 0, 960, 500);
+ctx.fillStyle = '#2a302b';
+ctx.fillRect(0, 500, 960, 100);
+drawProp(40, 310, 100, 190, '#4e5d4e', 'ГЕРМОДВЕРЬ [E]');
+state.bunkerCrates.forEach(c => {
+drawProp(c.x - 35, 430, 70, 70, c.opened ? '#333' : '#6d5432', c.opened ? 'Пусто' : 'Ящик [E]');
+});
+// Охранник
+ctx.fillStyle = state.guard.alert ? '#ff3333' : '#2b4c7e';
+ctx.fillRect(state.guard.x - 18, 410, 36, 90);
+ctx.fillStyle = '#ffe0b2';
+ctx.beginPath();
+ctx.arc(state.guard.x, 395, 14, 0, Math.PI * 2);
+ctx.fill();
+// Луч фонаря охранника
+ctx.fillStyle = state.guard.alert ? 'rgba(255,50,50,0.25)' : 'rgba(255,255,150,0.18)';
+ctx.beginPath();
+ctx.moveTo(state.guard.x, 425);
+ctx.lineTo(state.guard.x + state.guard.dir * 320, 360);
+ctx.lineTo(state.guard.x + state.guard.dir * 320, 500);
+ctx.closePath();
+ctx.fill();
+} else if (state.scene === 'roof_lock') {
+ctx.fillStyle = '#181818';
+ctx.fillRect(0, 0, 960, 600);
+ctx.fillStyle = '#fff';
+ctx.font = '20px Courier New';
+ctx.fillText(ВЗЛОМ РЕШЁТКИ ЧЕРДАКА (ДОМ №${state.selectedHouse}), 260, 220);
+ctx.fillText('Зажимай ПРОБЕЛ, чтобы спилить замок!', 280, 260);
+ctx.strokeStyle = '#5c5';
+ctx.strokeRect(280, 300, 400, 30);
+ctx.fillStyle = '#5c5';
+ctx.fillRect(280, 300, state.lockProgress * 4, 30);
+} else if (state.scene === 'roof') {
+ctx.fillStyle = state.isNight ? '#090d1a' : '#6ea4d8';
+ctx.fillRect(0, 0, 960, 480);
+ctx.fillStyle = '#3a3a3a';
+ctx.fillRect(0, 480, 960, 120);
+drawProp(60, 340, 110, 140, '#555', 'ЧЕРДАК [E]');
+if (state.roofLockedBehind) {
+drawProp(840, 340, 90, 140, '#b71c1c', 'ПОЖАРКА [E]');
+}
+}
+// Отрисовка граффити текущей сцены
+const key = state.scene + '' + state.streetSector + '' + state.selectedHouse;
+if (state.graffitiStrokes[key]) {
+state.graffitiStrokes[key].forEach(stroke => {
+ctx.strokeStyle = stroke.color;
+ctx.lineWidth = 5;
+ctx.lineCap = 'round';
+ctx.beginPath();
+stroke.points.forEach((pt, idx) => {
+if (idx === 0) ctx.moveTo(pt.x, pt.y);
+else ctx.lineTo(pt.x, pt.y);
+});
+ctx.stroke();
+});
+}
+// Векторный мопс
+if (state.scene !== 'roof_lock') {
+drawPug(state.pug.x, state.pug.y, state.pug.dir);
+}
+update();
+requestAnimationFrame(draw);
+}
+function drawProp(x, y, w, h, color, label) {
+ctx.fillStyle = color;
+ctx.fillRect(x, y, w, h);
+ctx.strokeStyle = '#111';
+ctx.lineWidth = 2;
+ctx.strokeRect(x, y, w, h);
+ctx.fillStyle = '#fff';
+ctx.font = '13px Courier New';
+ctx.fillText(label, x + 8, y + h / 2);
+}
+function drawPug(x, y, dir) {
+ctx.save();
+ctx.translate(x, y);
+ctx.scale(dir, 1);
+// Тело мопса
+ctx.fillStyle = '#d2b48c';
+ctx.beginPath();
+ctx.roundRect(-22, 10, 44, 28, 10);
+ctx.fill();
+// Лапы
+ctx.fillStyle = '#8b7355';
+ctx.fillRect(-16, 36, 8, 14);
+ctx.fillRect(8, 36, 8, 14);
+// Хвост колечком
+ctx.strokeStyle = '#8b7355';
+ctx.lineWidth = 4;
+ctx.beginPath();
+ctx.arc(-24, 14, 6, 0, Math.PI * 1.5);
+ctx.stroke();
+// Голова
+ctx.fillStyle = '#d2b48c';
+ctx.beginPath();
+ctx.arc(18, 8, 15, 0, Math.PI * 2);
+ctx.fill();
+// Чёрная мордочка и ухо
+ctx.fillStyle = '#222';
+ctx.beginPath();
+ctx.arc(26, 10, 7, 0, Math.PI * 2);
+ctx.fill();
+ctx.beginPath();
+ctx.moveTo(12, -4);
+ctx.lineTo(4, 6);
+ctx.lineTo(16, 6);
+ctx.fill();
+// Глаз
+ctx.fillStyle = '#fff';
+ctx.beginPath();
+ctx.arc(21, 4, 3, 0, Math.PI * 2);
+ctx.fill();
+ctx.restore();
+}
+updateHUD();
+draw();
+</script></body></html>
