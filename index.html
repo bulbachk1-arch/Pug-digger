@@ -116,6 +116,18 @@ function bindHold(id, prop, onTap) {
 bindHold('btn-left', 'left'); bindHold('btn-right', 'right');
 bindHold('btn-act', 'holdAct', function() { if (modal.style.display !== 'flex') interact(); });
 
+window.addEventListener('keydown', function(e) {
+  if (e.code === 'KeyA' || e.code === 'ArrowLeft') input.left = true;
+  if (e.code === 'KeyD' || e.code === 'ArrowRight') input.right = true;
+  if (e.code === 'Space') input.holdAct = true;
+  if (e.code === 'KeyE' && modal.style.display !== 'flex') interact();
+});
+window.addEventListener('keyup', function(e) {
+  if (e.code === 'KeyA' || e.code === 'ArrowLeft') input.left = false;
+  if (e.code === 'KeyD' || e.code === 'ArrowRight') input.right = false;
+  if (e.code === 'Space') input.holdAct = false;
+});
+
 function toggleNight() { state.isNight = !state.isNight; log(state.isNight ? 'Наступила ночь.' : 'Наступил день.'); updateHUD(); }
 function getCanvasPos(cx, cy) { const r = canvas.getBoundingClientRect(); return { x: (cx - r.left) * (canvas.width / r.width), y: (cy - r.top) * (canvas.height / r.height) }; }
 function getStrokeKey() { return state.scene + '_' + state.streetSector + '_' + state.selectedHouse; }
@@ -133,16 +145,15 @@ function moveDraw(x, y) {
   if (!state.isDrawing || !state.graffitiMode) return;
   const k = getStrokeKey();
   const s = state.graffitiStrokes[k];
-  s[s.length - 1].points.push(getCanvasPos(x, y));
+  const last = s.at(s.length - 1);
+  last.points.push(getCanvasPos(x, y));
   if (state.scene === 'street' && Math.random() < 0.008) {
     state.isDrawing = false; toggleGraffiti(false);
     const phrases = new Array('Ах ты вандал мохнатый!', 'Щас полицию вызову!', 'Убирайся отсюда, паразит!');
     if (!state.tools.balaclava) state.wanted = Math.min(3, state.wanted + 1);
-    updateHUD();
-    showModal('Бабка спалила за граффити!', phrases[Math.floor(Math.random() * phrases.length)] + NL + 'Бабка огрела тебя клюкой! Беги!', new Array({ text: 'Убежать', action: closeModal }));
-  }
+    updateHUD();showModal('Бабка спалила за граффити!', phrases.at(Math.floor(Math.random() * phrases.length)) + NL + 'Бабка огрела тебя клюкой! Беги!', new Array({ text: 'Убежать', action: closeModal }));
 }
-
+}
 canvas.addEventListener('touchstart', function(e) { if (state.graffitiMode) { e.preventDefault(); const t = e.touches.item(0); startDraw(t.clientX, t.clientY); } }, { passive: false });
 canvas.addEventListener('touchmove', function(e) { if (state.graffitiMode) { e.preventDefault(); const t = e.touches.item(0); moveDraw(t.clientX, t.clientY); } }, { passive: false });
 canvas.addEventListener('touchend', function() { state.isDrawing = false; });
@@ -276,7 +287,7 @@ log('Ты в Пятёрочке! Воруй продукты [ДЕЙСТВ.], п
 }
 function enterBunker() {
 state.scene = 'bunker'; state.pug.x = 120; state.guard = { x: 780, dir: 1, alert: false, turnTimer: 0 }; state.bunkerCrates = new Array();
-for (let i = 0; i < 5; i++) state.bunkerCrates.push({ x: 230 + i * 125, opened: false, loot: LOOT_TYPES[Math.floor(Math.random() * LOOT_TYPES.length)] });
+for (let i = 0; i < 5; i++) state.bunkerCrates.push({ x: 230 + i * 125, opened: false, loot: LOOT_TYPES.at(Math.floor(Math.random() * LOOT_TYPES.length)) });
 log('Ты в ББ-42! Вскрывай ящики и следи за охраной!'); updateHUD();
 }
 function openHouseSelect() {
@@ -434,5 +445,4 @@ drawPug(25, -62, 1);
 ctx.restore();
 }
 updateHUD();
-draw();
-</script></body></html>
+draw();</script></body></html>
