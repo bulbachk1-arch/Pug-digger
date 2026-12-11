@@ -3,53 +3,33 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Мопс-Диггер</title>
-<style>
-* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; touch-action: none; }
-body { background: #111; color: #eee; font-family: monospace; width: 100vw; height: 100vh; overflow: hidden; }
-#game-wrap { position: relative; width: 100vw; height: 100vh; background: #1b1d1e; overflow: hidden; }
-canvas { display: block; width: 100%; height: 100%; }
-#ui-overlay { position: absolute; top: 6px; left: 6px; right: 6px; display: flex; justify-content: space-between; pointer-events: none; font-size: 11px; z-index: 5; }
-.hud-box { background: rgba(0,0,0,0.8); padding: 4px 8px; border: 1px solid #555; border-radius: 4px; }
-#msg-log { position: absolute; top: 34px; left: 6px; right: 6px; background: rgba(0,0,0,0.8); border: 1px solid #444; padding: 4px 8px; font-size: 11px; color: #9f9; pointer-events: none; text-align: center; z-index: 5; }
-#touch-controls { position: absolute; bottom: 10px; left: 10px; right: 10px; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; z-index: 6; }
-.ctrl-group { display: flex; gap: 8px; pointer-events: auto; }
-.t-btn { width: 52px; height: 52px; border-radius: 12px; background: rgba(40,42,46,0.88); border: 2px solid #888; color: #fff; font-size: 19px; font-weight: bold; display: flex; align-items: center; justify-content: center; }
-.t-btn-small { width: 44px; height: 44px; font-size: 16px; border-radius: 10px; }
-.t-btn-action { width: 76px; background: rgba(45,95,45,0.9); border-color: #6c6; font-size: 11px; text-align: center; }
-#stunt-ui { position: absolute; bottom: 75px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.85); padding: 8px 14px; border: 1px solid #fc0; border-radius: 8px; display: none; flex-direction: column; align-items: center; gap: 4px; z-index: 7; width: 260px; }
-#stunt-slider { width: 100%; touch-action: auto; }
-#graffiti-bar { position: absolute; top: 64px; left: 6px; background: rgba(0,0,0,0.85); padding: 6px; border: 1px solid #666; border-radius: 6px; display: none; gap: 6px; align-items: center; z-index: 7; }
-.color-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; }
-#modal { position: absolute; inset: 0; background: rgba(0,0,0,0.94); display: none; flex-direction: column; align-items: center; justify-content: center; padding: 14px; text-align: center; z-index: 20; overflow-y: auto; touch-action: auto; }
-#modal h2 { color: #ffcc00; margin-bottom: 8px; font-size: 17px; }
-#modal p { margin-bottom: 10px; max-width: 560px; line-height: 1.35; font-size: 12px; white-space: pre-line; }
-.btn { background: #2b5c2b; color: #fff; border: 1px solid #5c5; padding: 7px 12px; margin: 3px; font-family: inherit; font-size: 12px; border-radius: 6px; }
-.pop-grid { display: grid; grid-template-columns: repeat(5, 36px); gap: 6px; margin: 10px auto; }
-.pop-dot { width: 36px; height: 36px; border-radius: 50%; background: #ff5555; border: 2px solid #fff; }
-.pop-dot.popped { background: #551111; }
-</style>
+<title>Мопс-Диггер: Полное издание</title>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div id="game-wrap">
-  <canvas id="canvas" width="960" height="600"></canvas>
+  <canvas id="canvas" width="1024" height="600"></canvas>
+
   <div id="ui-overlay">
     <div class="hud-box" id="hud-left">Квартира (9 эт.) | День</div>
     <div class="hud-box" id="hud-right">400₽ | Розыск: Нет | Рюкзак: 0</div>
   </div>
-  <div id="msg-log">Выйди через дверь справа в подъезд, чтобы попасть на улицу.</div>
+  <div id="msg-log">Выйди через дверь справа в подъезд, чтобы отправиться в город.</div>
+
   <div id="stunt-ui">
-    <span style="font-size:11px; color:#ffcc00;">ПОЛЗУНОК СТАНТА (ПОДЪЁМ КОЛЕСА)</span>
+    <div class="stunt-title">УГОЛ ВИЛЛИ (ДЕРЖИ В ЗЕЛЁНОЙ ЗОНЕ 45–75°)</div>
     <input type="range" id="stunt-slider" min="0" max="100" value="15">
   </div>
+
   <div id="graffiti-bar">
     <div class="color-dot" style="background:#ff3333" onclick="setPaint('#ff3333')"></div>
     <div class="color-dot" style="background:#33ff55" onclick="setPaint('#33ff55')"></div>
     <div class="color-dot" style="background:#33ccff" onclick="setPaint('#33ccff')"></div>
     <div class="color-dot" style="background:#ffcc00" onclick="setPaint('#ffcc00')"></div>
     <div class="color-dot" style="background:#ffffff" onclick="setPaint('#ffffff')"></div>
-    <button class="btn" onclick="toggleGraffiti(false)">Готово</button>
+    <button class="btn" onclick="toggleGraffiti(false)">Убрать баллон</button>
   </div>
+
   <div id="touch-controls">
     <div class="ctrl-group">
       <div class="t-btn" id="btn-left">◀</div>
@@ -59,390 +39,12 @@ canvas { display: block; width: 100%; height: 100%; }
       <div class="t-btn t-btn-small" onclick="toggleNight()">🌗</div>
       <div class="t-btn t-btn-small" onclick="toggleGraffiti()">🎨</div>
       <div class="t-btn t-btn-small" onclick="takePhoto()">📸</div>
-      <div class="t-btn t-btn-action" id="btn-act">ДЕЙСТВ. / ВЗЛОМ</div>
+      <div class="t-btn t-btn-action" id="btn-act">ДЕЙСТВ.<br>/ ВЗЛОМ</div>
     </div>
   </div>
+
   <div id="modal"></div>
 </div>
-<script>
-const NL = String.fromCharCode(10);
-const canvas = document.getElementById('canvas');
-const ctx = canvas.getContext('2d');
-const modal = document.getElementById('modal');
-const msgLog = document.getElementById('msg-log');
-
-const state = {
-  scene: 'flat', isNight: false, money: 400, wanted: 0,
-  pug: { x: 140, y: 430, dir: 1 }, outfit: 'classic',
-  tools: { boltCutter: false, screwdriver: false, lockpick: false, balaclava: false },
-  inv: new Array(), collection: new Array(), photos: new Array(),
-  streetSector: 0, selectedHouse: 1, roofLockedBehind: false,
-  graffitiMode: false, paintColor: '#ff3333', graffitiStrokes: {}, isDrawing: false,
-  bunkerCrates: new Array(), guard: { x: 780, dir: -1, alert: false, turnTimer: 0 },
-  shopGuard: { x: 520, dir: 1 }, shopItems: new Array(), lockProgress: 0,
-  bike: { angle: 10, score: 0, roadOffset: 0 }, tower: { height: 0, guardX: 500, guardDir: 1 },
-  tiktokIndex: 0,
-  tiktokPosts: new Array(
-    { author: '@pug_digger', title: 'Залез в старое ББ-42 мимо охраны!', likes: 124 },
-    { author: '@roof_king', title: 'Закат с крыши 16-этажки после вскрытия замка', likes: 310 },
-    { author: '@bmx_pug', title: 'Тяну вилли на заднем колесе по проспекту!', likes: 89 },
-    { author: '@tower_climb', title: 'Залез на радиовышку за городом ночью!', likes: 415 }
-  )
-};
-
-const LOOT_TYPES = new Array(
-  { name: 'Противогаз ГП-5', price: 450 }, { name: 'Противогаз ГП-7', price: 850 },
-  { name: 'Аптечка АИ-2', price: 300 }, { name: 'Дозиметр ДП-5В', price: 1200 },
-  { name: 'Плащ ОЗК', price: 650 }, { name: 'Табличка Убежище', price: 500 }
-);
-const SHOP_PRODUCTS = new Array('Энергетик', 'Кофе', 'Сыр', 'Колбаса', 'Шоколад', 'Газява', 'Хрумка');
-
-function log(t) { msgLog.textContent = t; }
-function updateHUD() {
-  const names = { flat: 'Квартира (9 эт.)', intercom: 'Подъезд', street: 'Улица (' + (state.streetSector + 1) + '/7)', shop: 'Пятёрочка', bunker: 'ББ-42', roof_lock: 'Чердак №' + state.selectedHouse, roof: 'Крыша №' + state.selectedHouse, bike: 'Стант на велике', tower: 'Вышки за городом' };
-  const stars = state.wanted > 0 ? '★'.repeat(state.wanted) : 'Нет';
-  document.getElementById('hud-left').textContent = names[state.scene] + ' | ' + (state.isNight ? 'Ночь' : 'День');
-  document.getElementById('hud-right').textContent = state.money + '₽ | Розыск: ' + stars + ' | Рюкзак: ' + state.inv.length;
-}
-
-const input = { left: false, right: false, holdAct: false };
-function bindHold(id, prop, onTap) {
-  const el = document.getElementById(id);
-  const start = function(e) { e.preventDefault(); input[prop] = true; if (onTap) onTap(); };
-  const end = function(e) { e.preventDefault(); input[prop] = false; };
-  el.addEventListener('touchstart', start, { passive: false }); el.addEventListener('touchend', end, { passive: false });
-  el.addEventListener('mousedown', start); el.addEventListener('mouseup', end); el.addEventListener('mouseleave', end);
-}
-bindHold('btn-left', 'left'); bindHold('btn-right', 'right');
-bindHold('btn-act', 'holdAct', function() { if (modal.style.display !== 'flex') interact(); });
-
-window.addEventListener('keydown', function(e) {
-  if (e.code === 'KeyA' || e.code === 'ArrowLeft') input.left = true;
-  if (e.code === 'KeyD' || e.code === 'ArrowRight') input.right = true;
-  if (e.code === 'Space') input.holdAct = true;
-  if (e.code === 'KeyE' && modal.style.display !== 'flex') interact();
-});
-window.addEventListener('keyup', function(e) {
-  if (e.code === 'KeyA' || e.code === 'ArrowLeft') input.left = false;
-  if (e.code === 'KeyD' || e.code === 'ArrowRight') input.right = false;
-  if (e.code === 'Space') input.holdAct = false;
-});
-
-function toggleNight() { state.isNight = !state.isNight; log(state.isNight ? 'Наступила ночь.' : 'Наступил день.'); updateHUD(); }
-function getCanvasPos(cx, cy) { const r = canvas.getBoundingClientRect(); return { x: (cx - r.left) * (canvas.width / r.width), y: (cy - r.top) * (canvas.height / r.height) }; }
-function getStrokeKey() { return state.scene + '_' + state.streetSector + '_' + state.selectedHouse; }
-
-function startDraw(x, y) {
-  if (!state.graffitiMode) return;
-  if (!(state.scene === 'roof' || (state.scene === 'street' && state.streetSector === 1))) { log('Рисовать можно только на крышах и у гаражей!'); return; }
-  state.isDrawing = true;
-  const k = getStrokeKey();
-  if (!state.graffitiStrokes[k]) state.graffitiStrokes[k] = new Array();
-  state.graffitiStrokes[k].push({ color: state.paintColor, points: new Array(getCanvasPos(x, y)) });
-}
-
-function moveDraw(x, y) {
-  if (!state.isDrawing || !state.graffitiMode) return;
-  const k = getStrokeKey();
-  const s = state.graffitiStrokes[k];
-  const last = s.at(s.length - 1);
-  last.points.push(getCanvasPos(x, y));
-  if (state.scene === 'street' && Math.random() < 0.008) {
-    state.isDrawing = false; toggleGraffiti(false);
-    const phrases = new Array('Ах ты вандал мохнатый!', 'Щас полицию вызову!', 'Убирайся отсюда, паразит!');
-    if (!state.tools.balaclava) state.wanted = Math.min(3, state.wanted + 1);
-    updateHUD();showModal('Бабка спалила за граффити!', phrases.at(Math.floor(Math.random() * phrases.length)) + NL + 'Бабка огрела тебя клюкой! Беги!', new Array({ text: 'Убежать', action: closeModal }));
-}
-}
-canvas.addEventListener('touchstart', function(e) { if (state.graffitiMode) { e.preventDefault(); const t = e.touches.item(0); startDraw(t.clientX, t.clientY); } }, { passive: false });
-canvas.addEventListener('touchmove', function(e) { if (state.graffitiMode) { e.preventDefault(); const t = e.touches.item(0); moveDraw(t.clientX, t.clientY); } }, { passive: false });
-canvas.addEventListener('touchend', function() { state.isDrawing = false; });
-canvas.addEventListener('mousedown', function(e) { startDraw(e.clientX, e.clientY); });
-canvas.addEventListener('mousemove', function(e) { moveDraw(e.clientX, e.clientY); });
-window.addEventListener('mouseup', function() { state.isDrawing = false; });
-function setPaint(c) { state.paintColor = c; }
-function toggleGraffiti(force) {
-state.graffitiMode = force !== undefined ? force : !state.graffitiMode;
-document.getElementById('graffiti-bar').style.display = state.graffitiMode ? 'flex' : 'none';
-log(state.graffitiMode ? 'Води пальцем по стене или парапету, чтобы рисовать тег!' : 'Баллончик убран.');
-}
-function takePhoto() {
-let title = 'Уличный снимок';
-if (state.scene === 'roof') title = 'Крыша Дома №' + state.selectedHouse + ' + Тег';
-else if (state.scene === 'tower') title = 'Вид с загородной вышки (' + Math.floor(state.tower.height) + 'м)';
-else if (state.scene === 'street' && state.streetSector === 1) title = 'Граффити на гаражах';
-state.photos.push({ title: title, time: state.isNight ? 'Ночь' : 'День' });
-log('Снимок сохранён в альбом: ' + title);
-}
-function interact() {
-const px = state.pug.x;
-if (state.scene === 'flat') {
-if (px < 230) openComputer('avito');
-else if (px < 430) openWardrobe();
-else if (px < 630) {
-const list = state.collection.length ? state.collection.map(function(i) { return '• ' + i.name; }).join(NL) : 'Полка пуста. Сходи в ББ через улицу!';
-showModal('Полка с хабаром', list, new Array({ text: 'Закрыть', action: closeModal }));
-} else if (px < 780) showModal('Телевизор', 'Новости: В районе участились случаи руфинга и залазов на вышки.', new Array({ text: 'Выключить', action: closeModal }));
-else { state.scene = 'intercom'; state.pug.x = 200; log('Ты спустился в подъезд. Иди направо на улицу.'); updateHUD(); }
-} else if (state.scene === 'intercom') {
-if (px < 360) showModal('Домофон', 'Введи код квартиры (42):', new Array({ text: 'Ввести 42 (Домой)', action: function() { closeModal(); enterFlat(); } }, { text: 'Отмена', action: closeModal }));
-else { state.scene = 'street'; state.streetSector = 0; state.pug.x = 120; log('Ты вышел на улицу. Иди направо.'); updateHUD(); }
-} else if (state.scene === 'street') {
-if (state.streetSector === 0 && px < 220) { state.scene = 'intercom'; state.pug.x = 600; updateHUD(); }
-else if (state.streetSector === 2 && px > 360 && px < 600) enterShop();
-else if (state.streetSector === 3 && px > 430 && px < 650) enterBunker();
-else if (state.streetSector === 4 && px > 370 && px < 650) openHouseSelect();
-else if (state.streetSector === 5 && px > 380 && px < 620) startBikeStunt();
-else if (state.streetSector === 6 && px > 400 && px < 650) enterTowerZone();
-} else if (state.scene === 'shop') {
-let took = false;
-state.shopItems.forEach(function(it) {
-if (!it.taken && Math.abs(px - it.x) < 55) {
-it.taken = true; took = true; state.inv.push({ name: it.name, price: 120 });
-log('Украден товар: ' + it.name + '!'); updateHUD();
-if (Math.abs(state.shopGuard.x - px) < 230) { if (!state.tools.balaclava) state.wanted = Math.min(3, state.wanted + 1); log('Охранник заметил кражу! Беги влево!'); }
-}
-});
-if (!took && px < 130) { state.scene = 'street'; state.streetSector = 2; state.pug.x = 480; updateHUD(); }
-} else if (state.scene === 'bunker') {
-let opened = false;
-state.bunkerCrates.forEach(function(c) {
-if (!c.opened && Math.abs(px - c.x) < 65) {
-c.opened = true; opened = true; state.inv.push(c.loot); log('Хабар: ' + c.loot.name); updateHUD();
-if (Math.random() < (state.tools.lockpick ? 0.2 : 0.5)) { state.guard.dir = state.pug.x < state.guard.x ? -1 : 1; state.guard.alert = true; log('Охранник обернулся! БЕГИ!'); }
-}
-});
-if (!opened && px < 140) {
-const chased = state.guard.alert; state.scene = 'street'; state.streetSector = 3; state.pug.x = 520;
-if (chased && !state.tools.balaclava) state.wanted = Math.min(3, state.wanted + 1);
-log(chased ? 'Охранник вызвал ЧОП — беги домой!' : 'Ты тихо выбрался из ББ!'); updateHUD();
-}
-} else if (state.scene === 'roof') {
-if (px < 170) {
-if (state.roofLockedBehind) showModal('Чердак закрыт!', 'Выход заперли снаружи! Беги вправо к пожарной лестнице!', new Array({ text: 'Понял', action: closeModal }));
-else { state.scene = 'street'; state.streetSector = 4; state.pug.x = 500; updateHUD(); }
-} else if (px > 810 && state.roofLockedBehind) { state.roofLockedBehind = false; state.scene = 'street'; state.streetSector = 4; state.pug.x = 500; log('Спустился по пожарке!'); updateHUD(); }
-} else if (state.scene === 'bike') {
-document.getElementById('stunt-ui').style.display = 'none'; state.scene = 'street'; state.streetSector = 5; state.pug.x = 500;
-log('Очки станта: ' + Math.floor(state.bike.score)); updateHUD();
-} else if (state.scene === 'tower') {
-if (px < 130) { state.scene = 'street'; state.streetSector = 6; state.pug.x = 500; updateHUD(); }
-else if (px > 650 && px < 820) { state.tower.height = Math.min(120, state.tower.height + 30); log('Высота на вышке: ' + state.tower.height + 'м. Нажми 📸 для фото!'); }
-}
-}
-function enterFlat() {
-state.scene = 'flat'; state.pug.x = 760; state.wanted = 0;
-if (state.inv.length > 0) { state.collection.push.apply(state.collection, state.inv); log('Дома! На полку добавлено: ' + state.inv.length + ' предм.'); state.inv = new Array(); }
-else log('Ты дома на 9 этаже.');
-updateHUD();
-}
-function openWardrobe() {
-const btns = new Array(
-{ text: 'Обычный мопс', action: function() { state.outfit = 'classic'; closeModal(); } },
-{ text: 'Худи диггера', action: function() { state.outfit = 'digger'; closeModal(); } }
-);
-if (state.tools.balaclava) btns.push({ text: 'Балаклава (Скрытность)', action: function() { state.outfit = 'balaclava'; closeModal(); } });
-btns.push({ text: 'Закрыть шкаф', action: closeModal });
-showModal('Раздевалка мопса', 'Выбери одежду для вылазки:', btns);
-}
-function openComputer(tab) {
-const nav = new Array(
-{ text: '🛒 Авито', action: function() { openComputer('avito'); } },
-{ text: '📱 МопсТок', action: function() { openComputer('tiktok'); } },
-{ text: '🫧 Антистрессы', action: function() { openComputer('antistress'); } },
-{ text: 'Выйти', action: closeModal }
-);
-if (tab === 'avito') {
-const sellBtns = state.collection.map(function(item, idx) {
-return { text: 'Продать ' + item.name + ' (+' + item.price + '₽)', action: function() { state.money += item.price; state.collection.splice(idx, 1); updateHUD(); openComputer('avito'); } };
-});
-const buyBtns = new Array();
-if (!state.tools.balaclava) buyBtns.push({ text: 'Купить Балаклаву (350₽)', action: function() { if (state.money >= 350) { state.money -= 350; state.tools.balaclava = true; state.outfit = 'balaclava'; updateHUD(); openComputer('avito'); } } });
-if (!state.tools.boltCutter) buyBtns.push({ text: 'Купить Болторез (600₽)', action: function() { if (state.money >= 600) { state.money -= 600; state.tools.boltCutter = true; updateHUD(); openComputer('avito'); } } });
-if (!state.tools.screwdriver) buyBtns.push({ text: 'Купить Отвёртку (250₽)', action: function() { if (state.money >= 250) { state.money -= 250; state.tools.screwdriver = true; updateHUD(); openComputer('avito'); } } });
-if (!state.tools.lockpick) buyBtns.push({ text: 'Купить Отмычку (400₽)', action: function() { if (state.money >= 400) { state.money -= 400; state.tools.lockpick = true; updateHUD(); openComputer('avito'); } } });
-showModal('ПК: Авито', 'Баланс: ' + state.money + '₽', buyBtns.concat(sellBtns).concat(nav));
-} else if (tab === 'tiktok') {
-const post = state.tiktokPosts.at(state.tiktokIndex % state.tiktokPosts.length);
-const postBtns = new Array(
-{ text: '❤️ Лайк (' + post.likes + ')', action: function() { post.likes++; openComputer('tiktok'); } },
-{ text: '⬇️ Следующее видео', action: function() { state.tiktokIndex++; openComputer('tiktok'); } }
-);
-if (state.photos.length > 0) {
-const lp = state.photos.at(state.photos.length - 1);
-postBtns.push({ text: '📤 Запостить: ' + lp.title, action: function() { state.tiktokPosts.unshift({ author: '@you_pug', title: lp.title + ' (' + lp.time + ')', likes: 15 }); state.tiktokIndex = 0; openComputer('tiktok'); } });
-}
-showModal('ПК: МопсТок', 'Автор: ' + post.author + NL + '«' + post.title + '»' + NL + 'Лайков: ' + post.likes, postBtns.concat(nav));
-} else if (tab === 'antistress') {
-showModal('ПК: Поп-Ит', 'Нажимай на пупырки!', nav);
-const grid = document.createElement('div'); grid.className = 'pop-grid';
-for (let i = 0; i < 15; i++) { const d = document.createElement('div'); d.className = 'pop-dot'; d.onclick = function() { d.classList.toggle('popped'); }; grid.appendChild(d); }
-modal.insertBefore(grid, modal.lastChild);
-}
-}
-function enterShop() {
-state.scene = 'shop'; state.pug.x = 110; state.shopGuard = { x: 540, dir: 1 };
-state.shopItems = SHOP_PRODUCTS.map(function(name, idx) { return { name: name, x: 260 + idx * 90, taken: false }; });
-log('Ты в Пятёрочке! Воруй продукты [ДЕЙСТВ.], пока 1 охранник отвернулся!'); updateHUD();
-}
-function enterBunker() {
-state.scene = 'bunker'; state.pug.x = 120; state.guard = { x: 780, dir: 1, alert: false, turnTimer: 0 }; state.bunkerCrates = new Array();
-for (let i = 0; i < 5; i++) state.bunkerCrates.push({ x: 230 + i * 125, opened: false, loot: LOOT_TYPES.at(Math.floor(Math.random() * LOOT_TYPES.length)) });
-log('Ты в ББ-42! Вскрывай ящики и следи за охраной!'); updateHUD();
-}
-function openHouseSelect() {
-const houses = new Array(1, 2, 3, 4, 5, 6);
-const btns = houses.map(function(num) { return { text: 'Дом №' + num, action: function() { state.selectedHouse = num; state.lockProgress = 0; state.scene = 'roof_lock'; closeModal(); log('Зажимай ДЕЙСТВ. / ВЗЛОМ!'); updateHUD(); } }; });
-showModal('6 домов для руфинга', 'Выбери многоэтажку:', btns.concat(new Array({ text: 'Отмена', action: closeModal })));
-}
-function startBikeStunt() {
-state.scene = 'bike'; state.bike = { angle: 12, score: 0, roadOffset: 0 };
-document.getElementById('stunt-slider').value = 15; document.getElementById('stunt-ui').style.display = 'flex';
-log('Двигай ползунок, чтобы держать угол колеса (45–75°), не упади!'); updateHUD();
-}
-function enterTowerZone() { state.scene = 'tower'; state.pug.x = 120; state.tower = { height: 0, guardX: 500, guardDir: 1 }; log('Загородные вышки! Проскользни мимо охраны к вышке справа!'); updateHUD(); }
-function showModal(title, text, buttons) {
-modal.innerHTML = '';
-const h2 = document.createElement('h2'); h2.textContent = title;
-const p = document.createElement('p'); p.textContent = text;
-const btnWrap = document.createElement('div');
-buttons.forEach(function(b) { const el = document.createElement('button'); el.className = 'btn'; el.textContent = b.text; el.onclick = b.action; btnWrap.appendChild(el); });
-modal.appendChild(h2); modal.appendChild(p); modal.appendChild(btnWrap); modal.style.display = 'flex';
-}
-function closeModal() { modal.style.display = 'none'; }
-function update() {
-if (modal.style.display === 'flex') return;
-if (state.scene === 'roof_lock') {
-if (input.holdAct) {
-state.lockProgress += (state.tools.boltCutter ? 1.4 : (state.tools.screwdriver ? 0.8 : 0.45));
-if (state.lockProgress >= 100) { state.scene = 'roof'; state.pug.x = 180; state.roofLockedBehind = Math.random() < 0.45; log('Решётка вскрыта! Фоткай и рисуй теги!'); updateHUD(); }
-}
-return;
-}
-if (state.scene === 'bike') {
-const val = Number(document.getElementById('stunt-slider').value);
-state.bike.angle += (val - state.bike.angle) * 0.12; state.bike.roadOffset = (state.bike.roadOffset + 6) % 80;
-if (state.bike.angle > 40 && state.bike.angle < 82) state.bike.score += 0.3;
-if (state.bike.angle >= 92) {
-document.getElementById('stunt-ui').style.display = 'none'; state.scene = 'street'; state.streetSector = 5; state.pug.x = 500;
-showModal('Падение с велосипеда!', 'Ты опрокинулся назад!', new Array({ text: 'Встать', action: closeModal })); updateHUD();
-}
-return;
-}
-const speed = 4.5;
-if (input.left) { state.pug.x -= speed; state.pug.dir = -1; }
-if (input.right) { state.pug.x += speed; state.pug.dir = 1; }
-if (state.scene === 'street') {
-if (state.pug.x > 930) { if (state.streetSector < 6) { state.streetSector++; state.pug.x = 40; checkStreetEvents(); updateHUD(); } else state.pug.x = 930; }
-else if (state.pug.x < 30) { if (state.streetSector > 0) { state.streetSector--; state.pug.x = 920; checkStreetEvents(); updateHUD(); } else state.pug.x = 30; }
-} else state.pug.x = Math.max(40, Math.min(920, state.pug.x));
-if (state.scene === 'shop') { state.shopGuard.x += state.shopGuard.dir * 2.2; if (state.shopGuard.x > 840 || state.shopGuard.x < 240) state.shopGuard.dir *= -1; }
-if (state.scene === 'bunker') {
-if (!state.guard.alert) {
-state.guard.turnTimer++; if (state.guard.turnTimer > 150) { state.guard.dir *= -1; state.guard.turnTimer = 0; }
-if (state.guard.dir === -1 && state.pug.x < state.guard.x && state.guard.x - state.pug.x < 370) { state.guard.alert = true; log('Охранник заметил тебя! Беги налево!'); }
-} else {
-state.guard.x += (state.pug.x < state.guard.x ? -3.7 : 3.7);
-if (Math.abs(state.guard.x - state.pug.x) < 35) { state.inv = new Array(); state.scene = 'street'; state.streetSector = 3; state.pug.x = 500; showModal('Пойман!', 'Охранник отобрал весь хабар!', new Array({ text: 'Убежать', action: closeModal })); updateHUD(); }
-}
-}
-if (state.scene === 'roof' && Math.random() < 0.0025) { if (!state.tools.balaclava) state.wanted = Math.min(3, state.wanted + 1); updateHUD(); log('Прохожие снизу заметили тебя на крыше!'); }
-if (state.scene === 'tower') {
-state.tower.guardX += state.tower.guardDir * 2.5; if (state.tower.guardX > 620 || state.tower.guardX < 220) state.tower.guardDir *= -1;
-if (state.tower.height === 0 && Math.abs(state.pug.x - state.tower.guardX) < 45) {
-state.scene = 'street'; state.streetSector = 6; state.pug.x = 500; if (!state.tools.balaclava) state.wanted = Math.min(3, state.wanted + 1);
-showModal('Пойман!', 'Охрана вышки заметила тебя!', new Array({ text: 'Убежать', action: closeModal })); updateHUD();
-}
-}
-}
-function checkStreetEvents() {
-if (Math.random() < 0.1) { showModal('Хулиган!', 'Выскочил хулиган: «Иди сюда!»', new Array({ text: 'Отбиться', action: function() { closeModal(); log('Ты отбился!'); } }, { text: 'Убежать', action: function() { state.streetSector = Math.max(0, state.streetSector - 1); updateHUD(); closeModal(); } })); return; }
-if (state.isNight && Math.random() < 0.16) showModal('Ночной патруль!', 'Полиция остановила тебя ночью.', new Array({ text: 'Показать документы', action: function() { closeModal(); log('Отпустили.'); } }, { text: 'Убежать (+1 розыск)', action: function() { state.wanted = Math.min(3, state.wanted + 1); updateHUD(); closeModal(); } }));
-}
-function draw() {
-ctx.clearRect(0, 0, canvas.width, canvas.height);
-if (state.scene === 'flat') {
-ctx.fillStyle = '#2d2620'; ctx.fillRect(0, 0, 960, 480); ctx.fillStyle = '#4a3b2c'; ctx.fillRect(0, 480, 960, 120);
-drawProp(80, 360, 120, 120, '#3a4a5a', 'КОМП'); drawProp(260, 290, 130, 190, '#5a3d28', 'РАЗДЕВАЛКА');
-drawProp(450, 240, 160, 80, '#6b4c35', 'ПОЛКА (' + state.collection.length + ')'); drawProp(650, 350, 100, 130, '#222', 'ТВ'); drawProp(800, 280, 100, 200, '#5c3a21', 'ВЫХОД');
-} else if (state.scene === 'intercom') {
-ctx.fillStyle = '#26332a'; ctx.fillRect(0, 0, 960, 480); ctx.fillStyle = '#333'; ctx.fillRect(0, 480, 960, 120);
-drawProp(180, 280, 130, 200, '#444', 'ЛИФТ / КОД'); drawProp(720, 280, 130, 200, '#3b4d3b', 'НА УЛИЦУ');
-} else if (state.scene === 'street') {
-ctx.fillStyle = state.isNight ? '#0b1021' : '#5c8ab8'; ctx.fillRect(0, 0, 960, 480); ctx.fillStyle = '#2b2b2b'; ctx.fillRect(0, 480, 960, 120);
-if (state.streetSector === 0) drawProp(80, 230, 160, 250, '#4a4e54', 'ПОДЪЕЗД');
-if (state.streetSector === 1) drawProp(300, 300, 320, 180, '#555', 'ГАРАЖИ');
-if (state.streetSector === 2) drawProp(380, 240, 220, 240, '#2e7d32', 'ПЯТЁРОЧКА');
-if (state.streetSector === 3) drawProp(460, 390, 160, 90, '#3e4a3d', 'ЗАЛАЗ ББ');
-if (state.streetSector === 4) drawProp(380, 180, 260, 300, '#454b54', '6 ДОМОВ');
-if (state.streetSector === 5) drawProp(380, 360, 220, 120, '#665522', 'ВЕЛИК (СТАНТ)');
-if (state.streetSector === 6) drawProp(400, 140, 180, 340, '#334455', 'ВЫШКИ ЗА ГОРОДОМ');
-} else if (state.scene === 'shop') {
-ctx.fillStyle = '#d9dedb'; ctx.fillRect(0, 0, 960, 480); ctx.fillStyle = '#888'; ctx.fillRect(0, 480, 960, 120);
-drawProp(40, 300, 90, 180, '#2e7d32', 'ВЫХОД');
-state.shopItems.forEach(function(it) { drawProp(it.x - 35, 350, 70, 130, it.taken ? '#aaa' : '#ff8f00', it.taken ? 'Пусто' : it.name); });
-ctx.fillStyle = '#223355'; ctx.fillRect(state.shopGuard.x - 16, 390, 32, 90);
-} else if (state.scene === 'bunker') {
-ctx.fillStyle = '#1c241e'; ctx.fillRect(0, 0, 960, 480); ctx.fillStyle = '#2a302b'; ctx.fillRect(0, 480, 960, 120);
-drawProp(40, 290, 100, 190, '#4e5d4e', 'ГЕРМОДВЕРЬ');
-state.bunkerCrates.forEach(function(c) { drawProp(c.x - 35, 410, 70, 70, c.opened ? '#333' : '#6d5432', c.opened ? 'Пусто' : 'Ящик'); });
-ctx.fillStyle = state.guard.alert ? '#ff3333' : '#2b4c7e'; ctx.fillRect(state.guard.x - 18, 390, 36, 90);
-ctx.fillStyle = '#ffe0b2'; ctx.beginPath(); ctx.arc(state.guard.x, 375, 14, 0, Math.PI * 2); ctx.fill();
-ctx.fillStyle = state.guard.alert ? 'rgba(255,50,50,0.25)' : 'rgba(255,255,150,0.18)';
-ctx.beginPath(); ctx.moveTo(state.guard.x, 405); ctx.lineTo(state.guard.x + state.guard.dir * 320, 340); ctx.lineTo(state.guard.x + state.guard.dir * 320, 480); ctx.closePath(); ctx.fill();
-} else if (state.scene === 'roof_lock') {
-ctx.fillStyle = '#181818'; ctx.fillRect(0, 0, 960, 600); ctx.fillStyle = '#fff'; ctx.font = '20px monospace';
-ctx.fillText('ВЗЛОМ РЕШЁТКИ ЧЕРДАКА (ДОМ №' + state.selectedHouse + ')', 240, 200);
-ctx.fillText('Удерживай ДЕЙСТВ. / ВЗЛОМ!', 290, 240);
-ctx.strokeStyle = '#5c5'; ctx.strokeRect(280, 280, 400, 30); ctx.fillStyle = '#5c5'; ctx.fillRect(280, 280, state.lockProgress * 4, 30);
-} else if (state.scene === 'roof') {
-ctx.fillStyle = state.isNight ? '#090d1a' : '#6ea4d8'; ctx.fillRect(0, 0, 960, 460); ctx.fillStyle = '#3a3a3a'; ctx.fillRect(0, 460, 960, 140);
-drawProp(60, 320, 110, 140, '#555', 'ЧЕРДАК'); if (state.roofLockedBehind) drawProp(840, 320, 90, 140, '#b71c1c', 'ПОЖАРКА');
-} else if (state.scene === 'bike') {
-ctx.fillStyle = state.isNight ? '#0b1021' : '#6ea4d8'; ctx.fillRect(0, 0, 960, 460); ctx.fillStyle = '#222'; ctx.fillRect(0, 460, 960, 140);
-ctx.fillStyle = '#fff'; for (let x = -state.bike.roadOffset; x < 960; x += 80) ctx.fillRect(x, 520, 40, 6);
-ctx.fillText('Очки станта: ' + Math.floor(state.bike.score) + ' | Угол: ' + Math.floor(state.bike.angle) + '°', 320, 120);
-drawBikePug(320, 445, state.bike.angle);
-} else if (state.scene === 'tower') {
-ctx.fillStyle = state.isNight ? '#080c18' : '#5888b8'; ctx.fillRect(0, 0, 960, 480); ctx.fillStyle = '#2d3b2d'; ctx.fillRect(0, 480, 960, 120);
-drawProp(40, 320, 90, 160, '#444', 'ВЫХОД'); drawProp(680, 80, 100, 400, '#883333', 'ВЫШКА (' + state.tower.height + 'м)');
-ctx.fillStyle = '#334466'; ctx.fillRect(state.tower.guardX - 16, 390, 32, 90);
-}
-const key = getStrokeKey();
-if (state.graffitiStrokes[key]) {
-state.graffitiStrokes[key].forEach(function(stroke) {
-ctx.strokeStyle = stroke.color; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath();
-stroke.points.forEach(function(pt, idx) { if (idx === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
-ctx.stroke();
-});
-}
-if (state.scene !== 'roof_lock' && state.scene !== 'bike') {
-const py = state.scene === 'tower' ? state.pug.y - state.tower.height * 2 : state.pug.y;
-drawPug(state.pug.x, py, state.pug.dir);
-}
-update(); requestAnimationFrame(draw);
-}
-function drawProp(x, y, w, h, color, label) {
-ctx.fillStyle = color; ctx.fillRect(x, y, w, h); ctx.strokeStyle = '#111'; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h);
-ctx.fillStyle = '#fff'; ctx.font = '12px monospace'; ctx.fillText(label, x + 6, y + h / 2);
-}
-function drawPug(x, y, dir) {
-ctx.save(); ctx.translate(x, y); ctx.scale(dir, 1);
-ctx.fillStyle = state.outfit === 'digger' ? '#3d4d3d' : '#d2b48c'; ctx.fillRect(-22, 10, 44, 28);
-ctx.fillStyle = '#8b7355'; ctx.fillRect(-16, 38, 8, 12); ctx.fillRect(8, 38, 8, 12);
-ctx.fillStyle = '#d2b48c'; ctx.beginPath(); ctx.arc(18, 8, 15, 0, Math.PI * 2); ctx.fill();
-ctx.fillStyle = state.outfit === 'balaclava' ? '#111' : '#222'; ctx.beginPath(); ctx.arc(22, 9, state.outfit === 'balaclava' ? 14 : 7, 0, Math.PI * 2); ctx.fill();
-ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(21, 4, 3, 0, Math.PI * 2); ctx.fill();
-ctx.restore();
-}
-function drawBikePug(x, y, angleDeg) {
-ctx.save(); ctx.translate(x, y); ctx.rotate(-angleDeg * Math.PI / 180);
-ctx.strokeStyle = '#ff5555'; ctx.lineWidth = 4;
-ctx.beginPath(); ctx.arc(0, 0, 22, 0, Math.PI * 2); ctx.stroke();
-ctx.beginPath(); ctx.arc(75, 0, 22, 0, Math.PI * 2); ctx.stroke();
-ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(35, -30); ctx.lineTo(75, 0); ctx.stroke();
-drawPug(25, -62, 1);
-ctx.restore();
-}
-updateHUD();
-draw();</script></body></html>
+<script src="game.js"></script>
+</body>
+</html>
